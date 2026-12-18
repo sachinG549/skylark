@@ -112,7 +112,7 @@ def chart_overview(results: list[dict], path: Path) -> None:
     ax.set_xlim(0, vmax * 1.15)
     ax.set_xlabel("ms after the user stops speaking (median, successful runs)", color=INK2, fontsize=9)
     ax.set_title("Each added idea, measured: latency and success rate", loc="left", color=INK, fontsize=12, pad=12)
-    ax.legend(frameon=False, fontsize=9, loc="upper right")
+    ax.legend(frameon=False, fontsize=9, loc="upper center", bbox_to_anchor=(0.5, -0.16), ncol=2)
     fig.tight_layout()
     fig.savefig(path, dpi=160, facecolor=SURFACE)
     plt.close(fig)

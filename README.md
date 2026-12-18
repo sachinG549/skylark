@@ -7,6 +7,9 @@ the spirit of OpenAI's Skydive and measure how much latency you can remove **wit
 It runs on a Mac, it's all Python, and the model is Gemini (free tier). There's also a built-in fake model so you can
 run everything without an API key.
 
+**Watch the ~100 second walkthrough:** [`video/skylark-demo.mp4`](video/skylark-demo.mp4)
+(captions are burned in, so it works with the sound off).
+
 ## Try it in one command
 
 ```bash
@@ -176,6 +179,7 @@ skylark/providers/  gemini (real) and mock (simulated)
 skylark/env/        sim (drawn test desktop) and mac (real screen, accessibility tree, input)
 skylark/bench/      tasks, runner, report/charts
 skylark/mic.py      streaming speech-to-text
+tools/make_video.py rebuilds the walkthrough video from the real results (needs requirements-video.txt)
 tests/              pytest suite (includes a fake Gemini server, so no key is needed)
 results/            the benchmark output I ran
 ```
