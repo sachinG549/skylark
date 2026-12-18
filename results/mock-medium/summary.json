@@ -1,0 +1,93 @@
+{
+  "0 sequential baseline": {
+    "runs": 40,
+    "success_rate": 0.875,
+    "first_p50": 1263.401332974434,
+    "first_p95": 1370.8417660355567,
+    "total_p50": 1998.1119589805603,
+    "total_p95": 3878.611533129215,
+    "model_calls_mean": 2.75,
+    "image_tokens_mean": 3754.875,
+    "wrong_clicks_mean": 0.125,
+    "stale_aborts": 0,
+    "spec_wasted": 0
+  },
+  "1 +batched actions": {
+    "runs": 40,
+    "success_rate": 0.875,
+    "first_p50": 1416.1234998703003,
+    "first_p95": 1782.452883160114,
+    "total_p50": 1416.1234998703003,
+    "total_p95": 1782.9639705896375,
+    "model_calls_mean": 1,
+    "image_tokens_mean": 1365,
+    "wrong_clicks_mean": 0.125,
+    "stale_aborts": 0,
+    "spec_wasted": 0
+  },
+  "2 +concurrent loops, streamed exec": {
+    "runs": 40,
+    "success_rate": 0.875,
+    "first_p50": 1258.6337498426437,
+    "first_p95": 1360.3264251947403,
+    "total_p50": 1359.6034998893738,
+    "total_p95": 1721.2822875142094,
+    "model_calls_mean": 1,
+    "image_tokens_mean": 1365,
+    "wrong_clicks_mean": 0.125,
+    "stale_aborts": 0,
+    "spec_wasted": 0
+  },
+  "3 +speculative start on partial speech": {
+    "runs": 40,
+    "success_rate": 0.875,
+    "first_p50": 606.876582980156,
+    "first_p95": 996.3431170225142,
+    "total_p50": 941.2577078342438,
+    "total_p95": 1623.667679488659,
+    "model_calls_mean": 1.875,
+    "image_tokens_mean": 2560,
+    "wrong_clicks_mean": 0.125,
+    "stale_aborts": 0,
+    "spec_wasted": 15.0
+  },
+  "4 +staleness guard": {
+    "runs": 40,
+    "success_rate": 1.0,
+    "first_p50": 641.8672500252724,
+    "first_p95": 1518.6666482925414,
+    "total_p50": 985.3024580478668,
+    "total_p95": 1642.5403811395165,
+    "model_calls_mean": 2,
+    "image_tokens_mean": 2730.75,
+    "wrong_clicks_mean": 0,
+    "stale_aborts": 5.0,
+    "spec_wasted": 15.0
+  },
+  "5 +inference tuning (prefix cache, keep-alive, half-res)": {
+    "runs": 40,
+    "success_rate": 1.0,
+    "first_p50": 455.98583352565765,
+    "first_p95": 961.1954708933829,
+    "total_p50": 657.8960835337639,
+    "total_p95": 1267.0606308817862,
+    "model_calls_mean": 2,
+    "image_tokens_mean": 682.75,
+    "wrong_clicks_mean": 0,
+    "stale_aborts": 5.0,
+    "spec_wasted": 15.0
+  },
+  "6 hybrid: +accessibility-tree fast path (no model call)": {
+    "runs": 40,
+    "success_rate": 1.0,
+    "first_p50": 450.792020380497,
+    "first_p95": 451.51085076332095,
+    "total_p50": 450.90116649866104,
+    "total_p95": 451.6001497268677,
+    "model_calls_mean": 0,
+    "image_tokens_mean": 0,
+    "wrong_clicks_mean": 0,
+    "stale_aborts": 0,
+    "spec_wasted": 0
+  }
+}

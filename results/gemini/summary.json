@@ -1,0 +1,54 @@
+{
+  "0 sequential baseline": {
+    "runs": 12,
+    "success_rate": 1.0,
+    "first_p50": 2164.22627055645,
+    "first_p95": 4998.621439391374,
+    "total_p50": 2637.749333024025,
+    "total_p95": 5411.302572512626,
+    "model_calls_mean": 2.25,
+    "image_tokens_mean": 0,
+    "wrong_clicks_mean": 0,
+    "stale_aborts": 0,
+    "spec_wasted": 0
+  },
+  "2 +concurrent loops, streamed exec": {
+    "runs": 12,
+    "success_rate": 0.9166666666666666,
+    "first_p50": 3094.237291932106,
+    "first_p95": 6161.204958021641,
+    "total_p50": 3094.237291932106,
+    "total_p95": 6161.204958021641,
+    "model_calls_mean": 1,
+    "image_tokens_mean": 0,
+    "wrong_clicks_mean": 0,
+    "stale_aborts": 0,
+    "spec_wasted": 0
+  },
+  "4 +staleness guard": {
+    "runs": 12,
+    "success_rate": 1.0,
+    "first_p50": 2463.442021012306,
+    "first_p95": 5822.694295686483,
+    "total_p50": 2941.462562382221,
+    "total_p95": 5822.694295686483,
+    "model_calls_mean": 1.75,
+    "image_tokens_mean": 0,
+    "wrong_clicks_mean": 0,
+    "stale_aborts": 3.0,
+    "spec_wasted": 3.0
+  },
+  "5 +inference tuning (prefix cache, keep-alive, half-res)": {
+    "runs": 12,
+    "success_rate": 1.0,
+    "first_p50": 3698.9109164476395,
+    "first_p95": 10420.699691593643,
+    "total_p50": 4072.7424994707108,
+    "total_p95": 10423.938870382306,
+    "model_calls_mean": 1.75,
+    "image_tokens_mean": 0,
+    "wrong_clicks_mean": 0,
+    "stale_aborts": 3.0,
+    "spec_wasted": 3.0
+  }
+}
