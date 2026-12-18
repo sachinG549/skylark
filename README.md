@@ -7,6 +7,15 @@ the spirit of OpenAI's Skydive and measure how much latency you can remove **wit
 It runs on a Mac, it's all Python, and the model is Gemini (free tier). There's also a built-in fake model so you can
 run everything without an API key.
 
+## Try it in one command
+
+```bash
+git clone https://github.com/sachinG549/skylark.git && cd skylark && ./quickstart.sh
+```
+
+That needs a Mac with Python 3.10+ (`brew install python@3.12`). It sets up a virtualenv, installs the packages and
+runs a step-by-step demo. No API key and no macOS permissions. About a minute.
+
 ## The short version
 
 The agent has four loops running at the same time:
@@ -68,6 +77,8 @@ failure mode of "look again and repeat" loops: if nothing on screen confirms suc
 
 Charts and tables: `results/gemini/overview.png`, `results/gemini/summary.md`.
 
+![Real Gemini results](results/gemini/overview.png)
+
 ### Simulated model (for checking the design, not for quoting)
 
 No API key is needed for this one. The "model" is a fake with an *assumed* latency profile, so these numbers show
@@ -96,7 +107,12 @@ Things I found, including the ones I didn't expect:
 * Rung 5 bundles three small tweaks together. In the simulation they're worth whatever I told the simulator
   they're worth, so don't read much into that row.
 
-Charts: `results/mock-medium/overview.png` and `results/mock-medium/timeline_shift_early.png`.
+![Simulated results](results/mock-medium/overview.png)
+
+Where the time goes on one task (grey = waiting to see if you're done talking, blue = model call, green = action):
+
+![Timeline](results/mock-medium/timeline_shift_early.png)
+
 Full tables: `results/mock-medium/summary.md`.
 
 ## How to use it

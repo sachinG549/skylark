@@ -13,3 +13,5 @@ bench-gemini:     # needs GEMINI_API_KEY (free). ~60 calls, rate-limited; stops 
 	$(PY) -m skylark bench --provider gemini --runs 2 --tag gemini
 voice-test:       # real streaming STT on synthesized speech
 	$(PY) -m pytest -q tests/test_voice_optional.py
+quickstart:
+	./quickstart.sh

@@ -99,6 +99,7 @@ def _style(ax):
 def chart_overview(results: list[dict], path: Path) -> None:
     summ = summarize(results)
     names = list(summ)[::-1]
+    vmax = max((summ[n][k] or 0) for n in names for k in ("first_p50", "total_p50")) or 1
     fig, ax = plt.subplots(figsize=(10, 4.6), facecolor=SURFACE)
     _style(ax)
     for i, n in enumerate(names):
@@ -106,14 +107,12 @@ def chart_overview(results: list[dict], path: Path) -> None:
         for off, key, col, lab in ((-0.19, "first_p50", BLUE, "first action"), (0.19, "total_p50", AQUA, "last action")):
             v = s[key] or 0
             ax.barh(i + off, v, height=.34, color=col, label=lab if i == 0 else None)
-            ax.text(v + 15, i + off, f"{v:.0f}", va="center", fontsize=8.5, color=INK)
-        ax.text(ax.get_xlim()[1] if False else 3050, i, f"{s['success_rate']*100:.0f}% ok", va="center", ha="right",
-                fontsize=9, color=INK2)
-    ax.set_yticks(range(len(names)), [n for n in names], fontsize=9, color=INK)
-    ax.set_xlim(0, 3100)
+            ax.text(v + vmax * 0.012, i + off, f"{v:.0f}", va="center", fontsize=8.5, color=INK)
+    ax.set_yticks(range(len(names)), [f"{n}   ({summ[n]['success_rate']*100:.0f}% ok)" for n in names], fontsize=9, color=INK)
+    ax.set_xlim(0, vmax * 1.15)
     ax.set_xlabel("ms after the user stops speaking (median, successful runs)", color=INK2, fontsize=9)
     ax.set_title("Each added idea, measured: latency and success rate", loc="left", color=INK, fontsize=12, pad=12)
-    ax.legend(frameon=False, fontsize=9, loc="lower right", bbox_to_anchor=(.86, 0))
+    ax.legend(frameon=False, fontsize=9, loc="upper right")
     fig.tight_layout()
     fig.savefig(path, dpi=160, facecolor=SURFACE)
     plt.close(fig)
