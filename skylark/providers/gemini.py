@@ -13,45 +13,15 @@ import base64
 import json
 import os
 import re
-import time
-from collections import deque
 from typing import AsyncIterator
 
 import httpx
 
 from ..env.base import Frame
 from ..nlu import Step
-from .base import SYSTEM_PROMPT, QuotaExhausted, history_text
+from .base import INDEX_PROMPT, SYSTEM_PROMPT, QuotaExhausted, RateLimiter, user_prompt
 
 BASE = os.environ.get("SKYLARK_GEMINI_BASE", "https://generativelanguage.googleapis.com")
-
-
-class RateLimiter:
-    """Sliding 60 s window. prepare() waits OUTSIDE the timed region so waits never count as latency."""
-
-    def __init__(self, rpm: int):
-        self.rpm, self.win = max(1, rpm), deque()
-
-    def _prune(self) -> None:
-        now = time.monotonic()
-        while self.win and now - self.win[0] > 60:
-            self.win.popleft()
-
-    async def free(self, n: int) -> float:
-        n = min(n, self.rpm)
-        waited = 0.0
-        while True:
-            self._prune()
-            if self.rpm - len(self.win) >= n:
-                return waited
-            d = 60 - (time.monotonic() - self.win[0]) + 0.05
-            await asyncio.sleep(d)
-            waited += d
-
-    async def acquire(self) -> float:
-        waited = await self.free(1)
-        self.win.append(time.monotonic())
-        return waited
 
 
 _LIMITERS: dict[int, "RateLimiter"] = {}   # process-wide: every run/provider instance shares one quota window
@@ -71,6 +41,8 @@ class GeminiProvider:
         self.client = httpx.AsyncClient(base_url=BASE, timeout=60, http2=False)
         self.calls = 0
         self.wait_ms = 0.0  # rate-limit waits that leaked into a timed run (should stay 0)
+        self.in_tokens = self.out_tokens = 0
+        self.image_tokens = 0
         self.name = "gemini"
 
     async def aclose(self) -> None:
@@ -102,53 +74,78 @@ class GeminiProvider:
         await self._ensure_model()
         await self.limiter.free(n_calls)
 
+    def cost_usd(self) -> float:
+        return 0.0  # free tier
+
     async def stream(self, frame: Frame, text: str, history: list[Step], *, single_step: bool = False,
-                     scale: float = 1.0, cached: bool = True, persistent: bool = True,
-                     limit: int | None = None) -> AsyncIterator[str]:
+                     scale: float = 1.0, persistent: bool = True, limit: int | None = None) -> AsyncIterator[str]:
+        user = user_prompt(text, history, single_step, limit)
+        async for t in self._sse(SYSTEM_PROMPT, user, frame, scale, persistent, 256):
+            yield t
+
+    async def index(self, frame: Frame, *, scale: float = 1.0, persistent: bool = True) -> list[dict]:
+        from ..pipeline.parser import JsonlStream
+        parser, out = JsonlStream(), []
+        async for t in self._sse(INDEX_PROMPT, "Index this screen.", frame, scale, persistent, 1024):
+            out += parser.feed(t)
+        return out
+
+    async def _sse(self, system: str, user: str, frame: Frame, scale: float, persistent: bool,
+                   max_tokens: int) -> AsyncIterator[str]:
         model = await self._ensure_model()
         self.wait_ms += await self.limiter.acquire() * 1000
         self.calls += 1
-        note = ("Emit ONLY the next single action." if single_step else
-                f"Emit ONLY the next {limit} action(s)." if limit else "Emit all remaining actions.")
-        user = (f"User request (may be partial, still being spoken): {text}\n"
-                f"Already handled (do NOT repeat these): {history_text(history)}\n{note}\n"
-                "If every part of the request is already handled, output only {\"action\":\"done\"}.")
         b64 = base64.b64encode(frame.jpeg(scale)).decode()
         body = {
-            "systemInstruction": {"parts": [{"text": SYSTEM_PROMPT}]},
+            "systemInstruction": {"parts": [{"text": system}]},
             "contents": [{"role": "user", "parts": [{"text": user}, {"inlineData": {"mimeType": "image/jpeg", "data": b64}}]}],
-            "generationConfig": {"temperature": 0, "maxOutputTokens": 256,
+            "generationConfig": {"temperature": 0, "maxOutputTokens": max_tokens,
                                  "thinkingConfig": {"thinkingBudget": 0}},
         }
         if model in _NO_THINKING_CFG:
             body["generationConfig"].pop("thinkingConfig", None)
         url = f"/v1beta/models/{model}:streamGenerateContent"
-        for attempt in range(3):
-            async with self.client.stream("POST", url, params={"alt": "sse", "key": self.key}, json=body) as r:
-                if r.status_code == 400 and "thinkingConfig" in body["generationConfig"]:
-                    await r.aread()
-                    body["generationConfig"].pop("thinkingConfig", None)  # this model rejects the knob; remember that
-                    _NO_THINKING_CFG.add(model)
-                    continue
-                if r.status_code == 429:
-                    body429 = (await r.aread()).decode(errors="replace")
-                    if re.search(r"per ?day|daily|PerDay", body429, re.I):
-                        raise QuotaExhausted("Gemini daily quota exhausted: " + body429[:200])
-                    await asyncio.sleep(2 ** attempt * 5)
-                    self.wait_ms += 2 ** attempt * 5000
-                    continue
-                if r.status_code >= 400:
-                    raise RuntimeError(f"Gemini {r.status_code}: {(await r.aread()).decode()[:300]}")
-                async for line in r.aiter_lines():
-                    if not line.startswith("data:"):
+        # persistent=False: a fresh client per call pays TCP+TLS setup, which is what keep-alive saves
+        client = self.client if persistent else httpx.AsyncClient(base_url=self.client.base_url, timeout=60)
+        try:
+            for attempt in range(3):
+                async with client.stream("POST", url, params={"alt": "sse", "key": self.key}, json=body) as r:
+                    if r.status_code == 400 and "thinkingConfig" in body["generationConfig"]:
+                        await r.aread()
+                        body["generationConfig"].pop("thinkingConfig", None)  # this model rejects the knob
+                        _NO_THINKING_CFG.add(model)
                         continue
-                    try:
-                        obj = json.loads(line[5:].strip())
-                    except json.JSONDecodeError:
+                    if r.status_code == 429:
+                        body429 = (await r.aread()).decode(errors="replace")
+                        if re.search(r"per ?day|daily|PerDay", body429, re.I):
+                            raise QuotaExhausted("Gemini daily quota exhausted: " + body429[:200])
+                        await asyncio.sleep(2 ** attempt * 5)
+                        self.wait_ms += 2 ** attempt * 5000
                         continue
-                    for cand in obj.get("candidates", []):
-                        for part in cand.get("content", {}).get("parts", []):
-                            if part.get("text"):
-                                yield part["text"]
-                return
-        raise RuntimeError("Gemini: exhausted retries (429/400)")
+                    if r.status_code in (401, 403):
+                        raise QuotaExhausted(f"Gemini key rejected ({r.status_code})")
+                    if r.status_code >= 400:
+                        raise RuntimeError(f"Gemini {r.status_code}: {(await r.aread()).decode()[:300]}")
+                    async for line in r.aiter_lines():
+                        if not line.startswith("data:"):
+                            continue
+                        try:
+                            obj = json.loads(line[5:].strip())
+                        except json.JSONDecodeError:
+                            continue
+                        um = obj.get("usageMetadata")
+                        if um:
+                            self._usage = um
+                        for cand in obj.get("candidates", []):
+                            for part in cand.get("content", {}).get("parts", []):
+                                if part.get("text"):
+                                    yield part["text"]
+                    um = getattr(self, "_usage", None) or {}
+                    self.in_tokens += int(um.get("promptTokenCount", 0))
+                    self.out_tokens += int(um.get("candidatesTokenCount", 0))
+                    self._usage = None
+                    return
+            raise RuntimeError("Gemini: exhausted retries (429/400)")
+        finally:
+            if not persistent:
+                await client.aclose()

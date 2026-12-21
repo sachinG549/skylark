@@ -38,12 +38,18 @@ class TreeResolver:
         x, y = node.center
         return Command("click", x, y, target=lab, via="tree", t_parsed=time.perf_counter())
 
-    def resolve(self, steps: list[Step]) -> list[Command] | None:
-        cmds = []
-        nodes = self.env.tree()  # one tree walk per resolution (AX walks are expensive on a real Mac)
+    def resolve_prefix(self, steps: list[Step]) -> list[Command]:
+        """Commands for the leading steps whose targets are in the tree right now (one tree walk; AX walks are
+        expensive on a real Mac). Stops at the first target that is not there yet."""
+        cmds: list[Command] = []
+        nodes = self.env.tree()
         for st in steps:
             c = self.resolve_one(st, nodes)
             if c is None:
-                return None
+                break
             cmds.append(c)
         return cmds
+
+    def resolve(self, steps: list[Step]) -> list[Command] | None:
+        cmds = self.resolve_prefix(steps)
+        return cmds if len(cmds) == len(steps) else None

@@ -1,0 +1,52 @@
+{
+ "provider": "replay:results/gemini-free-tier",
+ "seconds": 30.0,
+ "rows": [
+  {
+   "calls": 1,
+   "calls_per_min": 2.0,
+   "cancelled": 0,
+   "frames_captured": 872.0,
+   "frames_kept": 1.0,
+   "index_ready_n": 1,
+   "fresh_at_end": true,
+   "volatile_cells": 0,
+   "scenario": "static screen"
+  },
+  {
+   "calls": 2,
+   "calls_per_min": 4.0,
+   "cancelled": 0,
+   "frames_captured": 873.0,
+   "frames_kept": 20.0,
+   "index_ready_n": 2,
+   "fresh_at_end": true,
+   "volatile_cells": 796,
+   "scenario": "busy screen (animated band), masked"
+  },
+  {
+   "calls": 0,
+   "calls_per_min": 0.0,
+   "cancelled": 0,
+   "frames_captured": 873.0,
+   "frames_kept": 873.0,
+   "index_ready_n": 0,
+   "fresh_at_end": false,
+   "volatile_cells": 0,
+   "scenario": "busy screen (animated band), NOT masked"
+  },
+  {
+   "calls": 6,
+   "calls_per_min": 12.0,
+   "cancelled": 1.0,
+   "frames_captured": 874.0,
+   "frames_kept": 6.0,
+   "index_ready_n": 5,
+   "fresh_at_end": true,
+   "volatile_cells": 0,
+   "scenario": "user working: a real change every 5 s"
+  }
+ ],
+ "naive_2fps_per_min": 120.0,
+ "naive_back_to_back_per_min": 27.234351595479097
+}

@@ -45,7 +45,8 @@ class JsonlStream:
         return out
 
 
-def to_command(d: dict, frame: Frame | None, now: float) -> Command | None:
+def to_command(d: dict, frame: Frame | None, now: float, space: tuple[int, int] | None = None) -> Command | None:
+    """`space` = the (w, h) the model's coordinates are in: None for the 0-1000 grid, else the sent image's pixels."""
     a = str(d.get("action", "")).lower()
     if a == "click" and frame is not None:
         try:
@@ -53,7 +54,8 @@ def to_command(d: dict, frame: Frame | None, now: float) -> Command | None:
         except (KeyError, TypeError, ValueError):
             return None
         w, h = frame.size
-        px, py = nx / 1000.0 * w, ny / 1000.0 * h  # model coordinates are normalized 0-1000
+        sw, sh = space or (1000.0, 1000.0)
+        px, py = nx / sw * w, ny / sh * h
         return Command("click", px, py, target=str(d.get("target", "")), frame_id=frame.id,
                        src_crop=frame.crop_gray(px, py), t_parsed=now)
     if a == "type":

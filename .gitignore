@@ -3,3 +3,8 @@ __pycache__/
 *.pyc
 .pytest_cache/
 results/live_last.png
+tools/node_modules/
+tools/package.json
+tools/package-lock.json
+.env
+build/

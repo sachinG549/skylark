@@ -1,4 +1,4 @@
-# Skylark benchmark — provider `gemini (v1: test app without a confirmation banner)`
+# Skylark benchmark — provider `gemini (earlier run: test app without a confirmation banner)`
 
 48 runs · 4 tasks · 4 configurations · ~3 runs per task/config.
 

@@ -1,4 +1,3 @@
-import numpy as np
 from skylark.nlu import parse_steps, match_label, apply_corrections, Step
 from skylark.pipeline.parser import JsonlStream, to_command
 from skylark.pipeline.guard import is_stale

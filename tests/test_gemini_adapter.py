@@ -5,7 +5,6 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 import pytest
 
 from skylark.env.sim import SimEnv
-from skylark.nlu import Step
 from skylark.pipeline.parser import JsonlStream
 
 SEEN = {}
@@ -57,7 +56,7 @@ async def test_adapter_streams_parses_and_autoselects_model(server):
 
 
 async def test_rate_limiter_waits_before_timed_region():
-    from skylark.providers.gemini import RateLimiter
+    from skylark.providers.base import RateLimiter
     rl = RateLimiter(2)
     assert await rl.acquire() == 0 and await rl.acquire() == 0
     assert len(rl.win) == 2
