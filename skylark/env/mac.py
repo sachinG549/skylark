@@ -17,9 +17,13 @@ ROLES = {"AXButton", "AXMenuItem", "AXMenuBarItem", "AXCheckBox", "AXRadioButton
 class MacEnv:
     kind = "mac"
 
-    def __init__(self, live: bool = False, out_dir: Path | None = None):
+    def __init__(self, live: bool = False, out_dir: Path | None = None, mask=None, on_action=None):
+        """mask(): screen rectangles (x, y, w, h in points, top-left origin) blanked out of every frame, so our own
+        overlay never reaches the model or the change detector. on_action(x_pt, y_pt, label, kind): called for
+        every action (dry run included), e.g. to draw where it clicks."""
         import mss
         self.live = live
+        self.mask, self.on_action = mask, on_action
         self.out_dir = out_dir or Path("results")
         self._sct = mss.MSS() if hasattr(mss, "MSS") else mss.mss()
         self.mon = self._sct.monitors[1]
@@ -33,6 +37,13 @@ class MacEnv:
     def capture(self) -> Frame:
         raw = self._sct.grab(self.mon)
         img = Image.frombytes("RGB", raw.size, raw.bgra, "raw", "BGRX")
+        if self.mask is not None:
+            rects = self.mask() or []
+            if rects:
+                k = img.width / self.mon["width"]
+                d = ImageDraw.Draw(img)
+                for x, y, w, h in rects:
+                    d.rectangle([x * k, y * k, (x + w) * k, (y + h) * k], fill=(128, 128, 128))
         self._fid += 1
         self._last = img
         self.size = img.size
@@ -78,21 +89,50 @@ class MacEnv:
             walk(w, 0)
         return out
 
+    # -- apps ------------------------------------------------------------
+    APP_DIRS = ("/Applications", "/Applications/Utilities", "/System/Applications", "/System/Applications/Utilities",
+                str(Path.home() / "Applications"))
+
+    def find_app(self, name: str) -> str | None:
+        """Path of the installed app whose name matches `name` ("chrome" -> Google Chrome.app), or None."""
+        from ..nlu import match_label
+        apps = {}
+        for d in self.APP_DIRS:
+            p = Path(d)
+            if p.is_dir():
+                for a in p.glob("*.app"):
+                    apps.setdefault(a.stem, str(a))
+        label, score = match_label(name, list(apps))
+        return apps[label] if label and score >= 0.8 else None
+
     # -- input ----------------------------------------------------------
     def execute(self, cmd) -> ExecResult:
         scale = self.mon["width"] / self.size[0]  # image px -> screen points
         if cmd.action == "click":
             x, y = cmd.x * scale, cmd.y * scale
             self.log.append(f"click ({x:.0f},{y:.0f}) {cmd.target!r} via={cmd.via}")
-            self._mark(cmd.x, cmd.y, cmd.target)
+            if self.on_action:
+                self.on_action(x, y, cmd.target, "click")
+            else:
+                self._mark(cmd.x, cmd.y, cmd.target)
             if self.live:
                 self._click(x, y)
             return ExecResult(True, cmd.target, "live" if self.live else "dry-run")
         if cmd.action == "type":
             self.log.append(f"type {cmd.text!r}")
+            if self.on_action:
+                self.on_action(None, None, cmd.text, "type")
             if self.live:
                 self._type(cmd.text)
             return ExecResult(True, None, "live" if self.live else "dry-run")
+        if cmd.action == "open":
+            self.log.append(f"open {cmd.target!r}")
+            if self.on_action:
+                self.on_action(None, None, cmd.text, "open")
+            if self.live:
+                import subprocess
+                subprocess.run(["/usr/bin/open", cmd.target], check=False)
+            return ExecResult(True, cmd.text, "live" if self.live else "dry-run")
         return ExecResult(True, None, "noop")
 
     def _click(self, x: float, y: float) -> None:

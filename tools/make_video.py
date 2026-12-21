@@ -69,18 +69,12 @@ def fade(img, p):
 
 # ---------------------------------------------------------------- data
 def load_data():
-    mock = json.load(open(ROOT / "results/mock-medium/summary.json"))
-    gem = json.load(open(ROOT / "results/gemini/summary.json"))
-    key = lambda d, p: next(v for k, v in d.items() if k.startswith(p))  # noqa: E731
-    return {
-        "m0": key(mock, "0")["first_p50"], "m5": key(mock, "5")["first_p50"],
-        "ms0": key(mock, "0")["success_rate"], "ms5": key(mock, "5")["success_rate"],
-        "g0": key(gem, "0")["first_p50"], "g5": key(gem, "5")["first_p50"],
-    }
+    """Every number on screen comes from docs/numbers.json (tools/doc_numbers.py), i.e. the committed results."""
+    return json.load(open(ROOT / "docs/numbers.json"))
 
 
 def run_demo():
-    p = subprocess.run([str(ROOT / ".venv/bin/python"), "-m", "skylark", "demo", "--task", "shift_early"],
+    p = subprocess.run([str(ROOT / ".venv/bin/python"), "-m", "skylark", "demo", "--task", "menu"],
                        capture_output=True, text=True, cwd=ROOT, timeout=120)
     lines = [l.rstrip() for l in p.stdout.splitlines() if l.strip()]
     firsts = [int(x) for x in re.findall(r"first action (\d+) ms", p.stdout)]
@@ -142,12 +136,40 @@ class Problem(Scene):
         return fade(img, t / 0.5)
 
 
+class Measured(Scene):
+    """What one real model call is made of: time to first token vs. writing the command."""
+
+    def __init__(self, say, ttft, line, n, caption=None, min_s=6.0):
+        super().__init__(say, caption, min_s)
+        self.ttft, self.line, self.n = ttft, line, n
+
+    def draw(self, t):
+        img, d = canvas()
+        center_text(d, 60, "What I measured first", font(50, True))
+        center_text(d, 135, f"{self.n} real model calls, Gemini free tier", font(28), INK2)
+        X0, maxw = 120, W - 260
+        p = ease(t / 2.0)
+        wt = maxw * p
+        d.text((X0, 230), "waiting for the first token", font=font(30, True), fill=INK)
+        d.rounded_rectangle([X0, 280, X0 + max(8, wt), 350], radius=10, fill=ORANGE)
+        if p > 0.95:
+            d.text((X0 + wt + 16, 296), f"{self.ttft / 1000:.1f} s", font=font(34, True), fill=ORANGE)
+        if t > 2.2:
+            wl = max(6, maxw * self.line / self.ttft)
+            d.text((X0, 400), "writing the command", font=font(30, True), fill=INK)
+            d.rounded_rectangle([X0, 450, X0 + wl, 520], radius=6, fill=GREEN)
+            d.text((X0 + wl + 16, 466), f"{self.line:.0f} ms", font=font(34, True), fill=GREEN)
+        if t > 3.5:
+            center_text(d, 580, "Streaming can't hide one long wait. The work has to start earlier.", font(30, True), INK)
+        return fade(img, t / 0.5)
+
+
 class Loops(Scene):
     def draw(self, t):
         img, d = canvas()
-        center_text(d, 36, "Skylark: four loops at once", font(50, True))
+        center_text(d, 36, "Skylark: five loops at once", font(50, True))
         X0, U = 330, 88  # px per time unit
-        lanes = [("observe", 150), ("listen", 235), ("infer", 320), ("execute", 405)]
+        lanes = [("observe", 130), ("index", 200), ("listen", 270), ("infer", 340), ("execute", 410)]
         for name, y in lanes:
             d.text((70, y + 8), name, font=font(30, True), fill=INK)
             d.line([(X0, y + 25), (W - 50, y + 25)], fill=(40, 44, 56), width=2)
@@ -162,28 +184,33 @@ class Loops(Scene):
             x = X0 + k * 0.1 * U * 1.0
             if x < play and x < W - 60:
                 keep = k % 7 in (0, 3)
-                d.rectangle([x, 160 if keep else 168, x + 5, 192], fill=BLUE if keep else (50, 56, 70))
+                d.rectangle([x, 140 if keep else 148, x + 5, 172], fill=BLUE if keep else (50, 56, 70))
+        # index: built from the settled screen, before the user has finished
+        ia, ib = X0 + 0.2 * U, X0 + 2.6 * U
+        if play > ia:
+            d.rounded_rectangle([ia, 204, min(ib, play), 238], radius=8, fill=(123, 92, 214))
+            d.text((ia + 10, 208), "same model maps the screen", font=font(20, True), fill=INK)
         # listen: word chips
         for i, w in enumerate(["click", "the", "save", "button"]):
             x = X0 + i * 0.95 * U
             if x < play:
-                d.rounded_rectangle([x, 238, x + 0.85 * U, 272], radius=8, fill=(60, 66, 84))
-                center_text(d, 242, w, font(22), INK, x, x + 0.85 * U)
-        # infer: speculative start mid-speech
-        a, b = X0 + 2.5 * U, X0 + 6.0 * U
+                d.rounded_rectangle([x, 273, x + 0.85 * U, 307], radius=8, fill=(60, 66, 84))
+                center_text(d, 277, w, font(22), INK, x, x + 0.85 * U)
+        # infer: words resolved against the index the moment the turn ends
+        a, b = X0 + 4.6 * U, X0 + 4.75 * U
         if play > a:
-            d.rounded_rectangle([a, 322, min(b, play), 356], radius=8, fill=ORANGE)
-            d.text((a + 10, 326), "model call starts early", font=font(20, True), fill=(20, 10, 5))
+            d.rounded_rectangle([a, 343, min(b, play) + 4, 377], radius=4, fill=GREEN)
+            d.text((a + 18, 347), "words matched to the index: no wait", font=font(20, True), fill=GREEN)
         # speech end / final lines
         for xu, lab, col in ((4.1, "you stop talking", INK2), (4.6, "transcript final", INK2)):
             x = X0 + xu * U
             if x < play:
                 d.line([(x, 135), (x, 440)], fill=col, width=1)
         # execute
-        xe = X0 + 6.0 * U
+        xe = X0 + 4.8 * U
         if play > xe:
-            d.polygon([(xe, 410), (xe + 22, 410), (xe + 11, 436)], fill=GREEN)
-            d.text((xe + 30, 408), "act", font=font(24, True), fill=GREEN)
+            d.polygon([(xe, 414), (xe + 22, 414), (xe + 11, 440)], fill=GREEN)
+            d.text((xe + 30, 412), "act (after a 3 ms pixel check)", font=font(22, True), fill=GREEN)
         # comparison row: normal loop
         d.text((70, 500), "normal loop", font=font(28, True), fill=INK2)
         d.line([(X0, 525), (W - 50, 525)], fill=(40, 44, 56), width=2)
@@ -222,8 +249,6 @@ class Safety(Scene):
         # card 2
         d.rounded_rectangle([640, 140, 1230, 560], radius=18, fill=(24, 28, 38), outline=(50, 56, 70), width=2)
         d.text((670, 165), "2  Staleness guard", font=font(30, True), fill=INK)
-        s = 0.42
-        sz = (int(W * s), int(H * s * 1.0))
         which = self.before if t < 3.5 else self.after
         crop = which.crop((0, 0, 1000, 600)).resize((540, 324))
         img.alpha_composite(crop, (665, 225))
@@ -249,9 +274,9 @@ class Terminal(Scene):
             elif "success=" in l:
                 m = re.search(r"success=(\w+)\s+first action (\d+) ms.*?(model calls=\d+).*?(stale aborts=\d+)?$", l)
                 keep.append(f"   success={m.group(1)}  first action {m.group(2)} ms  {m.group(3)}" if m else l[:98])
-            elif re.search(r"\b(final|infer_start|stale|exec|tree_resolved)\b", l):
+            elif re.search(r"\b(final|infer_start|index_ready|index_resolved|continue|stale|exec|tree_resolved)\b", l):
                 keep.append(l[:98])
-        self.lines = ["$ python -m skylark demo --task shift_early", ""] + keep[:27]
+        self.lines = ["$ python -m skylark demo --task menu", ""] + keep[:27]
 
     def draw(self, t):
         img, d = canvas()
@@ -260,6 +285,7 @@ class Terminal(Scene):
         for i, c in enumerate(((255, 95, 86), (255, 189, 46), (39, 201, 63))):
             d.ellipse([60 + i * 26, 53, 74 + i * 26, 67], fill=c)
         d.text((W / 2 - 60, 50), "skylark demo", font=font(18), fill=INK2)
+        d.text((W - 430, 50), "simulated model (mock), real pipeline", font=font(16), fill=INK2)
         f = font(19, mono=True)
         n = int(ease(t / (self.dur - 0.8)) * (len(self.lines) + 1))
         for i, l in enumerate(self.lines[:n]):
@@ -314,7 +340,7 @@ class Outro(Scene):
         d.text((120, 365), "$ git clone https://github.com/sachinG549/skylark.git", font=font(24, mono=True), fill=GREEN)
         d.text((120, 405), "    && cd skylark && ./quickstart.sh", font=font(24, mono=True), fill=GREEN)
         d.text((120, 465), "No API key. No permissions. About a minute.", font=font(24), fill=INK2)
-        center_text(d, 600, "Real-model numbers, charts and limits are in the README.", font(26), INK2)
+        center_text(d, 600, "ARCHITECTURE.md and BENCHMARKS.md have the details, raw runs and limits.", font(26), INK2)
         return fade(img, t / 0.5)
 
 
@@ -364,37 +390,46 @@ def main():
     lines, firsts, stale = run_demo()
     before, after = sim_images()
     f = lambda ms: f"{ms / 1000:.1f}"  # noqa: E731
+    C, R = data["claude"], data["replay"]
+    c0, c7 = C["0"], C["7"]
+    r0, r7 = R["0"], R["7"]
+    gt = data["gem_ttft"]
     scenes = [
         Title("This is Skylark: a computer-use agent that watches your screen and listens to your voice at the same time. "
               "I built it for the Scogo AI challenge."),
         Problem("Most agents work in a loop: screenshot, model, wait, act, repeat. Every step waits for the one before."),
-        Loops("Skylark runs four loops at once. Observe keeps the latest meaningful frame. Listen follows your words as "
-              "you speak. Infer starts the model call before you finish. Execute acts the moment a command streams in."),
+        Measured(f"My first design ran everything concurrently, but on a real model it wasn't faster. So I measured. "
+                 f"Over {gt['n']} real calls, waiting for the first token took {gt['p50'] / 1000:.1f} seconds at the median. "
+                 f"Writing the command took about {gt['line_p50']:.0f} milliseconds. Streaming can't hide one long wait.",
+                 gt["p50"], gt["line_p50"], gt["n"], min_s=9.0),
+        Loops("So Skylark starts the work earlier. While you look at the screen, the same model builds an index of "
+              "everything on it. When you stop talking, your words are matched to that index locally, a three "
+              "millisecond pixel check confirms nothing moved, and it clicks."),
         Safety("Two checks keep it safe. Nothing runs until you finish speaking, so changing your mind never clicks the "
                "wrong thing. And before each click, a guard checks that the screen still looks the way the model saw it.",
                (before, after)),
-        Terminal(f"Here is a real run where a button moves just before the click. The normal loop takes "
-                 f"{f(firsts[0])} seconds. The guarded pipeline notices the move and re-aims. The accessibility shortcut "
-                 f"needs no model call: {f(firsts[-1])} seconds, mostly just waiting to hear that you've finished.", lines,
-                 min_s=13.0),
-        Chart(f"On a simulated model, starting early cuts the first action from {f(data['m0'])} seconds to "
-              f"{f(data['m5'])}, and success from {data['ms0']*100:.0f} to {data['ms5']*100:.0f} percent. "
-              "It's a simulation with an assumed latency, so it checks the design, not any real model.",
-              ROOT / "results/mock-medium/overview.png",
-              [(f"{data['m0']:.0f}", f"{data['m5']:.0f}", " ms"), (f"{data['ms0']*100:.0f}%", f"{data['ms5']*100:.0f}%", "")],
-              ["median time to first action, after you stop talking", "tasks completed correctly"],
-              "SIMULATED MODEL", ORANGE),
-        Chart(f"On real Gemini, free tier, I did not get a speed-up: the median went from {f(data['g0'])} to "
-              f"{f(data['g5'])} seconds. Model calls took one to six seconds and varied a lot, which swamps what the "
-              "design can hide. The early guess matched every time, but that wasn't enough. I'd rather show that honestly.",
-              ROOT / "results/gemini/overview.png",
-              [("no speed-up", "", ""), ("12 of 12", "", "")],
-              ["median first action; model calls take 1\u20136 s on this free tier, so 3 runs per cell is mostly noise",
-               "early guesses that matched what was finally said; every sub-second run came from them"],
-              "REAL GEMINI, 48 RUNS", GREEN),
-        Outro("Everything is open source. One command runs the demo, with no key and no permissions. "
+        Terminal("Here is a real run of the pipeline, with a simulated model. Export only appears after the File menu "
+                 "opens. The index places File instantly, then the agent waits for the menu and plans the rest on "
+                 "the fresh screen.", lines, min_s=12.0),
+        Chart(f"On a real model, Claude Haiku, the traditional loop's first action came {f(c0['first_p50'])} seconds "
+              f"after you stop talking. With the index, on a screen that had settled before you spoke, it is "
+              f"{f(c7['first_p50'])} seconds, with the same model, and "
+              f"{c7['under_1s']*100:.0f} percent of runs land under one second, versus {c0['under_1s']*100:.0f} before.",
+              ROOT / "results/claude-haiku-5-5/breakdown.png",
+              [(f"{c0['first_p50']:.0f}", f"{c7['first_p50']:.0f}", " ms"),
+               (f"{c0['under_1s']*100:.0f}%", f"{c7['under_1s']*100:.0f}%", "")],
+              ["median time to first action after you stop talking", "runs with the first action under one second"],
+              f"REAL CLAUDE, {data['claude_runs']} RUNS", GREEN, min_s=9.0),
+        Chart(f"Replaying the slower Gemini latencies I measured, the same idea takes the median from "
+              f"{f(r0['first_p50'])} to {f(r7['first_p50'])} seconds. Cost follows screen changes, not time: a quiet "
+              f"screen costs one call, not a stream of them.",
+              ROOT / "results/replay-gemini/overview.png",
+              [(f"{r0['first_p50']:.0f}", f"{r7['first_p50']:.0f}", " ms"), ("1 call", "", "")],
+              ["first action, latencies replayed from real Gemini calls", "per settled screen while you are silent"],
+              "REPLAYED REAL LATENCIES", ORANGE, min_s=8.0),
+        Outro("Everything is open source, with the raw runs. One command runs the demo, with no key and no permissions. "
               "The repo is github dot com slash sachin G five four nine slash skylark.",
-              "Everything is open source. One command runs the demo, with no key and no permissions. "
+              "Everything is open source, with the raw runs. One command runs the demo, with no key and no permissions. "
               "The repo is github.com/sachinG549/skylark."),
     ]
 

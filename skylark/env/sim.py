@@ -39,10 +39,17 @@ BASE_WIDGETS = [
     ("dark", "Dark mode", "toggle", 60, 220, 170, 56),
     ("delete", "Delete", "button", 260, 220, 170, 56),
     ("submit", "Submit", "button", 460, 220, 170, 56),
+    ("file", "File", "button", 660, 220, 170, 56),
     ("search", "Search", "field", 60, 320, 500, 50),
     ("notes", "Notes", "field", 60, 420, 500, 50),
 ]
-COLORS = {"button": (52, 120, 246), "toggle": (88, 86, 214), "field": (255, 255, 255)}
+# Only on screen while the File menu is open: a step that needs an earlier step to finish first.
+MENU_ITEMS = [
+    ("export", "Export", "menuitem", 660, 282, 170, 44),
+    ("print", "Print", "menuitem", 660, 328, 170, 44),
+]
+ALL_WIDGETS = BASE_WIDGETS + MENU_ITEMS
+COLORS = {"button": (52, 120, 246), "toggle": (88, 86, 214), "field": (255, 255, 255), "menuitem": (255, 255, 255)}
 
 
 @dataclass
@@ -59,6 +66,7 @@ class SimState:
     toggles: dict[str, bool] = field(default_factory=dict)
     fields: dict[str, str] = field(default_factory=dict)
     focus: str | None = None
+    menu_open: bool = False
     last_action: str = ""
 
 
@@ -82,24 +90,27 @@ class SimEnv:
 
     # --- scene -----------------------------------------------------------
     def _layout(self, t_ms: float) -> dict[str, list[float]]:
-        pos = {i: [x, y, w, h] for i, _, _, x, y, w, h in BASE_WIDGETS}
+        pos = {i: [x, y, w, h] for i, _, _, x, y, w, h in ALL_WIDGETS}
         for m in self.mutations:
             if m.at_ms <= t_ms:
                 pos[m.widget][0] += m.dx
                 pos[m.widget][1] += m.dy
         return pos
 
+    def _visible(self) -> list[tuple]:
+        return BASE_WIDGETS + (MENU_ITEMS if self.state.menu_open else [])
+
     def tree(self) -> list[Node]:
         pos = self._layout(self._now_ms())
         out = []
-        for i, label, kind, *_ in BASE_WIDGETS:
+        for i, label, kind, *_ in self._visible():
             x, y, w, h = pos[i]
             out.append(Node(label, kind, (x, y, x + w, y + h)))
         return out
 
     def _widget_at(self, x: float, y: float) -> str | None:
         pos = self._layout(self._now_ms())
-        for i, *_ in reversed(BASE_WIDGETS):
+        for i, *_ in reversed(self._visible()):
             px, py, w, h = pos[i]
             if px <= x <= px + w and py <= y <= py + h:
                 return i
@@ -113,10 +124,13 @@ class SimEnv:
         d = ImageDraw.Draw(img)
         d.rectangle([0, 0, W, 56], fill=(30, 30, 34))
         d.text((24, 14), "Skylark Test App", fill=(255, 255, 255), font=FONT)
-        for i, label, kind, *_ in BASE_WIDGETS:
+        for i, label, kind, *_ in self._visible():
             x, y, w, h = pos[i]
             box = [x, y, x + w, y + h]
-            if kind == "field":
+            if kind == "menuitem":
+                d.rectangle(box, fill=COLORS[kind], outline=(120, 120, 128), width=2)
+                d.text((x + 14, y + 10), label, fill=(0, 0, 0), font=FONT)
+            elif kind == "field":
                 d.rectangle(box, fill=COLORS[kind], outline=(120, 120, 128), width=2)
                 d.text((x, y - 24), label, fill=(60, 60, 67), font=FONT_S)
                 d.text((x + 10, y + 12), self.state.fields.get(i, ""), fill=(0, 0, 0), font=FONT)
@@ -155,9 +169,11 @@ class SimEnv:
             wid = self._widget_at(cmd.x, cmd.y)
             s.hits.append(wid)
             s.last_action = f"click {wid or 'nothing'}"
+            was_open = s.menu_open
+            s.menu_open = wid == "file" and not was_open  # File toggles the menu; any other click closes it
             if wid is None:
                 return ExecResult(True, None, "miss")
-            kind = next(k for i, _, k, *_ in BASE_WIDGETS if i == wid)
+            kind = next(k for i, _, k, *_ in ALL_WIDGETS if i == wid)
             if kind == "field":
                 s.focus = wid
             elif kind == "toggle":

@@ -1,185 +1,195 @@
 # Skylark
 
-A small computer-use agent that watches the screen and listens at the same time, instead of doing
-"screenshot → ask the model → wait → act → repeat". It's my attempt at the Scogo AI challenge: build something in
-the spirit of OpenAI's Skydive and measure how much latency you can remove **without changing the model**.
+A computer-use agent that watches the screen and listens at the same time, instead of doing
+"screenshot → ask the model → wait → act → repeat". Built for the Scogo AI challenge: put a Skydive-style agent
+on the operating table and measure how much latency you can remove **without changing the model**.
 
-It runs on a Mac, it's all Python, and the model is Gemini (free tier). There's also a built-in fake model so you can
-run everything without an API key.
+**Result on a real model (Claude Haiku 5.5, 210 runs):** the first action lands a median **456 ms** after you stop
+talking, against **1,829 ms** for the traditional loop with the same model. That is **4.0× faster**, **80% of runs
+under one second** (0% before) and 100% task success (73% before). The whole real-model benchmark cost $0.05.
 
-**Watch the ~100 second walkthrough:** [`video/skylark-demo.mp4`](video/skylark-demo.mp4)
-(captions are burned in, so it works with the sound off).
+What that number assumes: The fast path applies when the screen has settled before you speak (the benchmark gives the user 2 s of looking first) and the command fits Skylark's small local grammar ("click X", "type Y into Z", "… then …"). In that case the model's grounding is done in advance and your words are matched locally. Anything else (a screen that just changed, a free-form request) goes to the model as usual, through the speculative, guarded path.
 
-## Try it in one command
+| | |
+|---|---|
+| Walkthrough video (~2 min, captions burned in) | [`video/skylark-demo.mp4`](video/skylark-demo.mp4) |
+| How it is built and why | [ARCHITECTURE.md](ARCHITECTURE.md) |
+| Every number, with raw runs | [BENCHMARKS.md](BENCHMARKS.md) |
+| Challenges faced and how I solved them | [docs/Skylark-Challenges-and-Solutions.docx](docs/Skylark-Challenges-and-Solutions.docx) |
+
+![Where the time goes on the real model](results/claude-haiku-5-5/breakdown.png)
+
+## Use it on your Mac: the Skylark app
+
+Skylark is a native macOS menu-bar app (AppKit, not Electron or a web page) built around the same engine the
+benchmark measures.
+
+<p align="center"><img src="docs/app-panel.png" width="428" alt="The Skylark orb listening hands-free, with the live transcript click settings then click dark mode in the bubble beside it"></p>
+
+**Install (one command, about 3 minutes the first time):**
 
 ```bash
-git clone https://github.com/sachinG549/skylark.git && cd skylark && ./quickstart.sh
+git clone https://github.com/sachinG549/skylark.git && cd skylark && ./install-app.sh
 ```
 
-That needs a Mac with Python 3.10+ (`brew install python@3.12`). It sets up a virtualenv, installs the packages and
-runs a step-by-step demo. No API key and no macOS permissions. About a minute.
+It needs a Mac on macOS 13+ (tested on Apple silicon, macOS 26) with Python 3.10+ (`brew install python@3.12`) and the Command Line
+Tools (`xcode-select --install`). The script installs the packages and the on-device speech model, builds
+`Skylark.app` into `~/Applications`, and opens it. After that, open it like any app: Spotlight → "Skylark".
 
-## The short version
+**First run:** a **Setup** window opens (and reopens from the menu bar icon → Setup whenever something is missing):
 
-The agent has four loops running at the same time:
+1. **Choose a model**: Claude Haiku 5.5 (default, about $0.0002 per command), Claude Sonnet 5.5, Gemini (free
+   key), or accessibility-only (no key).
+2. **Add your API key**: paste it and press Save. "Get a key ↗" opens the provider's key page. The key is stored
+   in your macOS Keychain, never in a file.
+3. **Allow access**: one row each for **Screen Recording**, **Accessibility** and **Microphone**, with live
+   status (✓ allowed / not allowed yet) and their own button that opens the right System Settings page or asks
+   macOS directly. After allowing Screen Recording, press **Quit & Reopen** (macOS applies it on relaunch).
+4. **How it should act**: **Dry run (safe)** shows a ring where it would click and touches nothing; **Live**
+   really clicks and types.
 
-1. **observe**: grabs the screen about 30 times a second and keeps a frame only if something meaningful changed.
-   A newer frame replaces an unread older one, so nothing piles up.
-2. **listen**: takes partial transcripts as you speak.
-3. **infer**: once the transcript has stopped changing for a moment, it starts the model call *before you finish
-   talking*. When you do finish, it checks that the guess still matches what you said. If it does, the answer is
-   already on its way.
-4. **execute**: acts on each command the moment it has fully streamed in, without waiting for the whole reply.
+**Talking to it:** a small blue orb floats at the right edge of the screen.
 
-Two extra checks keep it from doing dumb things:
+| You do | It does |
+|---|---|
+| **Hold** the orb, or hold **⌃Space** | listens for as long as you hold (up to 2 min); runs the moment you let go |
+| **Tap** the orb or ⌃Space | hands-free: listens until you pause for 2.5 s, or until you tap again |
+| Right-click the orb ▸ **Type a command…** | a text box; Return runs it |
+| **Esc** | stops |
 
-* **Staleness guard**: before a click, look at the pixels around the target. If they changed since the model saw
-  them (a button moved, a dialog popped up), drop the click and ask again on a fresh frame.
-* **Nothing runs before you finish**: a guess can be thrown away at any point. So "click save, no wait, click
-  cancel" never touches Save.
+While it listens the orb's rings follow your voice; while it thinks they shimmer. Say things like "click Save",
+"open Chrome", "type hello into the search field, then click Search".
 
-If a target is a named UI element, there's also a shortcut that uses the macOS accessibility tree and skips the model
-entirely. I report that separately, because it isn't "the same model" anymore.
+**What you see:** a bubble appears beside the orb only when there is something to say: what it heard, what it
+did, how many milliseconds after you finished, and where the answer came from (the screen map, the model,
+accessibility, or instant for "open <app>"). A ring marks exactly where it acts. Drag the orb anywhere;
+right-click it for Dry run / Live, Setup and Hide. Moving the mouse or pressing **Esc** stops it, and risky
+targets like "Delete" wait 2.5 s first.
+
+The first open may say the app is from an unidentified developer, because it is not signed with an Apple Developer
+ID. Right-click → Open once. The log is at `~/Library/Logs/Skylark.log` (menu bar → Open log).
+
+## Try the benchmark demo (no key, no permissions)
+
+```bash
+./quickstart.sh
+```
+
+It runs a step-by-step demo on a simulated desktop: the same two-step menu task through the traditional loop, the
+guarded concurrent pipeline and the full pipeline with the screen index. It takes about a minute.
+
+## How it works, in one paragraph
+
+Five loops run at once. **Observe** captures ~30 fps and keeps a frame only when the screen *meaningfully*
+changed. Animated regions are learned and masked, and a newer frame replaces an unread older one, so nothing piles
+up. **Index**: whenever the screen settles, the *same model* lists every clickable target on it, so the expensive
+grounding happens while you are still looking and talking. **Listen** follows partial transcripts. **Infer**
+matches your final words against the index locally, or uses a model call it already started speculatively during
+speech. If the screen changes under an in-flight call, that call is restarted on the new frame. **Execute** acts on
+each command the moment it is complete, after a 3–5 ms check that the pixels under the target have not changed
+since the model saw them. Nothing runs before you finish speaking, so "click save, no wait, click cancel" never
+touches Save. Steps whose target is not on screen yet (inside a menu an earlier step opens) are planned on a fresh
+frame once the screen has reacted.
+
+Details, and how each of the challenge's four hard questions is answered: [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ## Results
 
-There are two sets of numbers and you should not mix them up.
+Real model, Claude Haiku 5.5, 6 runs × 5 tasks × 7 configurations, interleaved (ms after you stop talking):
 
-### Real model (Gemini, free tier)
+| configuration | success | first action p50 | p95 | under 1 s | model calls/run |
+|---|---:|---:|---:|---:|---:|
+| 0 traditional loop (screenshot → model → act → verify) | 73% | 1,829 | 4,947 | 0% | 2.4 |
+| 2 + concurrent loops, streamed execution | 97% | 1,623 | 10,123 | 0% | 1.2 |
+| 4 + speculative call during speech + staleness guard | 77% | 1,179 | 15,868 | 27% | 2.0 |
+| 6 + restart on UI change, half-size frames, keep-alive | 83% | 1,066 | 1,464 | 40% | 2.0 |
+| **7 + screen index (same model, built before you speak)** | **100%** | **456** | 2,893 | **80%** | **1.8** |
+| 8 + adaptive endpointing (trade-off, not the default) | 80% | 604 | 1,233 | 63% | 1.6 |
 
-I ran 48 runs on `gemini-flash-lite-latest` (free tier, the only model I found that was both available and
-reasonably quick): 4 setups, 4 tasks, 3 runs each. Same drawn test desktop as below, real screenshots, real model.
+What the numbers say (full discussion in [BENCHMARKS.md](BENCHMARKS.md)):
 
-| setup | success | first action (median) | p95 | model calls per run |
-|---|---:|---:|---:|---:|
-| 0 normal sequential loop | 100% | 2164 ms | 4999 ms | 2.2 |
-| 2 + concurrent loops, streamed execution | 92% | 3094 ms | 6161 ms | 1.0 |
-| 4 + start the call during speech + staleness guard | 100% | 2463 ms | 5823 ms | 1.8 |
-| 5 + prefix cache, keep-alive, half-size frames | 100% | 3699 ms | 10421 ms | 1.8 |
+* **The real wait is time-to-first-token.** 1.1 s median on Haiku and 2.2 s on Gemini's free tier, while a
+  command line takes ~30 ms to write. Concurrency and streaming alone barely move a one-step request
+  (1,829 → 1,623 ms). Only starting the model's work earlier does.
+* **With the index, the model is off the critical path.** At rung 7 the first action is 450 ms of end-of-turn
+  wait plus 5 ms of Skylark. With a model that answers instantly, Skylark's own overhead is 1–5 ms.
+* **The next lever is the end-of-turn wait, and it has a price.** Rung 8 shortens it to 250 ms when the
+  sentence is already a complete command, and that misfires on a 350 ms hesitation ("click save … no wait"). It
+  is measured, not shipped as the default.
+* **Staying aware costs calls per screen change, not per second.** With nobody talking, a quiet screen or a
+  masked 30 fps animation costs 1–2 index calls in 30 s. Sending frames at a model's rate would be ~120 a minute.
+* **Where it does not help.** If the UI changes while you are talking, the index is stale and is not used: the
+  agent falls back to the guarded model call (~1.1–1.5 s on the real model).
 
-Straight answer: **on this free-tier model I did not get a latency win, and nothing here is close to one second.**
+A full 10-rung ladder with latencies replayed from 77 real Gemini calls, the pipeline-overhead run and the
+idle-cost experiment are in [BENCHMARKS.md](BENCHMARKS.md).
 
-* A single call to this model took roughly 1.5 to 6 seconds and was very spiky (one run took 13 s). That is far larger
-  than the 450 ms the architecture can hide, so with only 3 runs per cell the differences between rows are mostly noise.
-* The speculative start did work as designed: the guess matched the final transcript in 12 of 12 runs in setups 4 and
-  5, and the only runs that finished under one second (3 of 24) came from it. The plain sequential loop never did.
-  But the speculative setups were also more variable, so the median doesn't show a gain.
-* The only failure was one run of setup 2 where the model answered without clicking anything.
-* Success is not a useful comparison here. All setups were about equally accurate on these four easy tasks.
-* Zero rate-limit waits leaked into the timings, and there were no timeouts or API errors.
-
-**What this means:** the architecture is sound and the pieces work against a real model, but showing a real speed-up needs
-a faster, steadier model (or a paid tier) and many more runs. The simulation below shows what happens if the model is
-quick. Don't treat it as a measurement of Gemini.
-
-An earlier real-model run (kept in `results/gemini-v1-no-confirmation-banner/`) is also worth a look. My test app
-showed only tiny text after a click, so the plain sequential loop kept re-clicking the same button until it timed out
-(67% success, 11 wrong clicks). That wasn't the architecture being better. It was a fairness bug in my test app, which
-I fixed by adding a clear "Done: ..." banner before running the numbers above. I'm keeping it because it's a real
-failure mode of "look again and repeat" loops: if nothing on screen confirms success, they spiral.
-
-Charts and tables: `results/gemini/overview.png`, `results/gemini/summary.md`.
-
-![Real Gemini results](results/gemini/overview.png)
-
-### Simulated model (for checking the design, not for quoting)
-
-No API key is needed for this one. The "model" is a fake with an *assumed* latency profile, so these numbers show
-what the pipeline does with a model of that speed. They say nothing about Gemini or anyone else's model. 280 runs,
-8 tasks, 5 runs each.
-
-| setup | success | first action (median) | last action (median) | model calls per run |
-|---|---:|---:|---:|---:|
-| 0 normal sequential loop | 88% | 1263 ms | 1998 ms | 2.8 |
-| 1 + batch all actions in one call | 88% | 1416 ms | 1416 ms | 1.0 |
-| 2 + concurrent loops, streamed execution | 88% | 1259 ms | 1360 ms | 1.0 |
-| 3 + start the model call during speech | 88% | 607 ms | 941 ms | 1.9 |
-| 4 + staleness guard | 100% | 642 ms | 985 ms | 2.0 |
-| 5 + prefix cache, keep-alive, half-size frames | 100% | 456 ms | 658 ms | 2.0 |
-| 6 + accessibility tree, no model call (hybrid) | 100% | 451 ms | 451 ms | 0.0 |
-
-All times are measured from the moment you stop talking. Every row includes a fixed 450 ms wait for the system to
-decide you're done, so about 450 ms is the floor.
-
-Things I found, including the ones I didn't expect:
-
-* Running things concurrently doesn't make the *first* action faster (1263 → 1259). It only shortens the last one.
-* Batching on its own made the first action slower, because you wait for the whole reply.
-* Starting the model call while you're still talking is what actually helps (1259 → 607). It costs extra calls.
-* Speed isn't safety. Without the guard, one task failed 5 out of 5 times (the button moved after the screenshot).
-* Rung 5 bundles three small tweaks together. In the simulation they're worth whatever I told the simulator
-  they're worth, so don't read much into that row.
-
-![Simulated results](results/mock-medium/overview.png)
-
-Where the time goes on one task (grey = waiting to see if you're done talking, blue = model call, green = action):
-
-![Timeline](results/mock-medium/timeline_shift_early.png)
-
-Full tables: `results/mock-medium/summary.md`.
-
-## How to use it
+## Setup
 
 You need a Mac and Python 3.12 (`brew install python@3.12`).
 
 ```bash
-git clone https://github.com/sachinG549/skylark.git
-cd skylark
-make setup          # makes a virtualenv and installs the packages
-make test           # about 2 minutes
-make demo           # prints one run, baseline vs. the full pipeline, step by step
-make bench          # the full simulated benchmark, ~4 minutes, writes to results/mock-medium/
+make setup          # virtualenv + packages
+make test           # the test suite, ~4 min, no key, no network
+make demo           # one narrated run: traditional loop vs. the pipeline, step by step
+make bench          # full 10-rung ladder, latencies replayed from real model calls, ~15 min, no key
 ```
 
-None of that needs a key or any macOS permission. The benchmark runs against a small fake desktop it draws itself.
+### Choose a model and add your key
 
-### With a real model
-
-1. Make a free key at <https://aistudio.google.com/apikey>.
-2. Put it in your shell. Don't paste it into any file.
-
-   ```bash
-   export GEMINI_API_KEY=your-key-here
-   export SKYLARK_RPM=8                       # your real requests-per-minute limit; the default is 5
-   .venv/bin/python -m skylark models         # lists models your key can use, and which one gets picked
-   make bench-gemini                          # ~15 min on the free tier, writes to results/gemini/
-   ```
-
-Free-tier models and limits change a lot. I tried several models: `gemini-flash-lite-latest` was the only one that
-was both available and reasonably quick, so the benchmark uses it. Set `SKYLARK_GEMINI_MODEL` to use another.
-Results are saved after every single run, and a daily-quota error stops the run cleanly and still writes a report.
-
-### On your real desktop and with your voice
+The model is a `vendor:model` string. Keys are read from the environment only; never put one in a file in the
+repo.
 
 ```bash
-.venv/bin/python -m skylark check                 # tells you which permissions are missing
-.venv/bin/pip install -r requirements-mic.txt     # on-device speech-to-text (faster-whisper), free
-.venv/bin/python -m skylark live --mic            # say "click Safari". Dry run: it only prints and draws a circle.
-.venv/bin/python -m skylark live "click the apple menu" --live    # really clicks. Move the mouse to take over.
+# Claude (default model: claude-haiku-5-5, the fastest and cheapest; about $0.0002 per request)
+export ANTHROPIC_API_KEY=your-key
+.venv/bin/python -m skylark bench --provider anthropic                        # or: make bench-claude
+.venv/bin/python -m skylark bench --provider anthropic:claude-sonnet-5-5      # any other Claude model
+.venv/bin/python -m skylark models --provider anthropic                       # what your key can use
+
+# Gemini (free key at https://aistudio.google.com/apikey)
+export GEMINI_API_KEY=your-key
+export SKYLARK_RPM=8                    # your requests-per-minute limit; waits never count as latency
+.venv/bin/python -m skylark bench --provider gemini                           # or gemini:<model id>
 ```
 
-For the live mode, give your terminal app **Screen Recording**, **Accessibility** and **Microphone** access in
-System Settings → Privacy & Security. Risky things like a button called "Delete" wait a couple of seconds first.
+`SKYLARK_ANTHROPIC_MODEL` and `SKYLARK_GEMINI_MODEL` set the default model from the environment. Real-model runs
+save each result as it finishes. An exhausted quota, missing credit or a rejected key stops the run cleanly and
+still writes a report.
 
-## What I haven't verified
+### From the terminal instead of the app
 
-* Accessibility-tree clicking and `--live` on a real desktop. I didn't have that permission on the machine I built
-  it on, so that code path has never been exercised. Voice and screen capture have (voice with computer-generated
-  speech, not a real microphone).
-* The model only sees a small drawn test app, not real websites. Grounding on a real, messy screen would be worse.
-* Steps that need an earlier step to finish first (open a menu, then click an item) aren't handled.
-* The 450 ms "are you done talking" wait is simple silence detection. A smarter end-of-turn guess would lower every
-  number in the tables.
+```bash
+.venv/bin/python -m skylark check                    # which macOS permissions are missing
+.venv/bin/pip install -r requirements-mic.txt        # on-device speech-to-text (faster-whisper), free
+.venv/bin/python -m skylark live --mic --provider anthropic        # speak; DRY RUN: prints and draws a circle
+.venv/bin/python -m skylark live "click the apple menu" --provider anthropic --live   # really clicks
+```
+
+Give your terminal app **Screen Recording**, **Accessibility** and **Microphone** access in System Settings →
+Privacy & Security. Live mode tries the accessibility tree first, then the screen index, then the model. Risky
+targets like "Delete" wait 2.5 s first, and moving the mouse takes over at any time.
+
+## What I have not verified
+
+* Grounding on real, cluttered apps and websites. The model only saw the test desktop, which is small and clean.
+* The app was tested on a real screen in Dry run (typed and voice commands, the ring, the panel, the screen map).
+  Live clicking and the accessibility path were exercised much less than the simulator, and the voice path was
+  tested with recorded speech, not a live microphone in a noisy room.
+* The index helps the first request on a settled screen. After the agent acts, the screen changes and the index
+  needs one more call before it can help again.
 
 ## Where things are
 
 ```
-skylark/pipeline/   the sequential baseline, the concurrent agent, parser, guard, tree resolver, the ladder of configs
-skylark/providers/  gemini (real) and mock (simulated)
-skylark/env/        sim (drawn test desktop) and mac (real screen, accessibility tree, input)
-skylark/bench/      tasks, runner, report/charts
-skylark/mic.py      streaming speech-to-text
-tools/make_video.py rebuilds the walkthrough video from the real results (needs requirements-video.txt)
-tests/              pytest suite (includes a fake Gemini server, so no key is needed)
-results/            the benchmark output I ran
+skylark/pipeline/   concurrent agent, perception (change gate + volatile mask), screen index, guard, parser,
+                    sequential baseline, the ablation ladder
+skylark/providers/  anthropic (official SDK), gemini (SSE), mock + replay (measured latencies)
+skylark/env/        sim (deterministic test desktop with menus and scripted UI changes) and mac (real screen)
+skylark/bench/      tasks, runner, report + charts, latency profiles, idle-cost experiment
+skylark/app/        the Mac app: menu bar, floating panel, click ring, Keychain keys, agent runner
+skylark/mic.py      streaming speech-to-text with adaptive noise floor and early decode
+tools/              build Skylark.app; rebuild BENCHMARKS.md, the challenges .docx and the video from the committed results
+tests/              pytest suite: fake Anthropic and Gemini servers, so no key is needed
+results/            raw runs (runs.jsonl), summaries and charts for every benchmark above
 ```

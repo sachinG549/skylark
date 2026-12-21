@@ -24,6 +24,11 @@ class Recorder:
         self.events.append({"t": t, "name": name, **kw})
         return t
 
+    def mark_at(self, name: str, t_ms: float, **kw) -> float:
+        """Retro-dated mark (e.g. speech_end is only known after the silence is confirmed)."""
+        self.events.append({"t": t_ms, "name": name, **kw})
+        return t_ms
+
     def inc(self, key: str, v: float = 1) -> None:
         self.counters[key] += v
 
@@ -42,9 +47,3 @@ class Recorder:
                 return e
         return None
 
-
-def _mark_at(self, name: str, t_ms: float, **kw) -> None:
-    self.events.append({"t": t_ms, "name": name, **kw})
-
-
-Recorder.mark_at = _mark_at  # retro-dated mark (e.g. speech_end is only known after the silence is confirmed)

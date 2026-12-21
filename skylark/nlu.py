@@ -24,7 +24,13 @@ CLICK = re.compile(
     r"^(?:please\s+)?(?:click|press|tap|hit|select|choose|toggle|open|check|enable|turn on|switch on)\s+(?:on\s+)?(?:the\s+)?(?P<target>.+)$",
     re.I,
 )
-SUFFIX = re.compile(r"\s+(?:button|toggle|switch|link|icon|box|field|input|option)$", re.I)
+OPEN_APP = re.compile(
+    r"^(?:please\s+)?(?:open|launch|start|run)\s+(?:up\s+)?(?:the\s+)?(?P<app>[\w .&+'-]+?)(?:\s+app(?:lication)?)?$", re.I)
+SUFFIX = re.compile(r"\s+(?:button|toggle|switch|link|icon|box|field|input|option|menu|item|tab)$", re.I)
+# Words that, at the end of a partial transcript, mean the sentence is not finished yet.
+HOLD_WORDS = {"no", "wait", "scratch", "that", "sorry", "actually", "i", "mean", "never", "mind", "uh", "um"}
+CONNECTORS = {"then", "and", "into", "in", "on", "to", "the", "a", "click", "type", "press", "open", "select",
+              "tap", "hit", "choose", "toggle", "enter", "write", "check", "enable", "turn", "switch", "please"}
 
 
 @dataclass(frozen=True)

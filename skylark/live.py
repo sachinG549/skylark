@@ -2,12 +2,11 @@
 from __future__ import annotations
 
 import asyncio
-import sys
 
 from .env.mac import MacEnv
 from .intent import ScriptedIntent, make_speech
 from .pipeline.concurrent import ConcurrentAgent
-from .pipeline.config import LADDER, variant
+from .pipeline.config import HEADLINE, LADDER, variant
 from .trace import Recorder
 
 
@@ -21,6 +20,17 @@ class NullProvider:
     async def stream(self, *a, **k):
         if False:
             yield ""
+
+    async def index(self, *a, **k):
+        return []
+
+
+def _ax_trusted() -> bool:
+    try:
+        from ApplicationServices import AXIsProcessTrusted
+        return bool(AXIsProcessTrusted())
+    except Exception:  # noqa: BLE001
+        return False
 
 
 def run_live(a) -> int:
@@ -36,18 +46,23 @@ def run_live(a) -> int:
         if not a.utterance:
             print('give an utterance, e.g.  skylark live "click the apple menu"   (or use --mic)')
             return 2
-        intent = ScriptedIntent(make_speech(a.utterance), rec)
-    if a.provider == "gemini":
-        from .providers.gemini import GeminiProvider
-        provider = GeminiProvider()
-        cfg = variant(LADDER[-1], tree=True, confirm_ms=a.confirm_ms)
+        # typed utterances are "spoken" after a short look at the screen, like a person would, so the screen
+        # index (built by the model in the background) is ready when the words arrive
+        intent = ScriptedIntent(make_speech(a.utterance, preroll_ms=0 if a.provider == "tree" else 2500), rec)
+    if a.provider != "tree":
+        from .providers.base import make_provider
+        provider = make_provider(a.provider)
+        # full pipeline: screen index + speculation + guard, with the accessibility tree tried first
+        cfg = variant(LADDER[HEADLINE], tree=_ax_trusted(), confirm_ms=a.confirm_ms)
     else:
         provider = NullProvider()
-        cfg = variant(LADDER[-1], tree=True, speculate=False, confirm_ms=a.confirm_ms)
+        cfg = variant(LADDER[HEADLINE], tree=True, index=False, speculate=False, confirm_ms=a.confirm_ms)
     agent = ConcurrentAgent(env, provider, intent, cfg, rec)
 
     async def go():
         await agent.run()
+        if hasattr(provider, "aclose"):
+            await provider.aclose()
     asyncio.run(go())
     for line in env.log:
         print("  ->", line)

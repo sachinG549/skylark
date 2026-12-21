@@ -7,3 +7,5 @@ pyobjc-framework-Quartz>=10.3
 pyobjc-framework-ApplicationServices>=10.3
 pytest>=8.0
 pytest-asyncio>=0.23
+anthropic>=2.20
+pyobjc-framework-AVFoundation>=10.3
