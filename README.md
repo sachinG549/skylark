@@ -14,7 +14,9 @@ Scogo AI challenge: same model, far less waiting.
 > Same model for both. 210 real runs, $0.05 total. Applies when the screen has settled before you speak and the
 > command fits the local grammar; anything else goes to the model as usual. Details: [BENCHMARKS.md](BENCHMARKS.md).
 
-**Docs:** [🎬 Video](video/skylark-demo.mp4) · [🏗 Architecture](ARCHITECTURE.md) · [📊 Benchmarks](BENCHMARKS.md) · [📝 Challenges & solutions (.docx)](docs/Skylark-Challenges-and-Solutions.docx)
+**🎬 Demo video:** [Watch the walkthrough on Loom](https://www.loom.com/share/39d7fc46c6724db398dc0b57f8619171)
+
+**Docs:** [🏗 Architecture](ARCHITECTURE.md) · [📊 Benchmarks](BENCHMARKS.md) · [📝 Challenges & solutions (.docx)](docs/Skylark-Challenges-and-Solutions.docx) · [🖥 Simulated demo (.mp4)](video/skylark-demo.mp4)
 
 ---
 
